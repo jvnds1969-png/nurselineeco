@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VitaFlow - Nurseline Clinician Cockpit</title>
+    <style>
+        :root {
+            --bg-dark: #1A365D;      /* Donkerblauw voor menu */
+            --bg-light: #F4F7F6;     /* Zachte werkachtergrond */
+            --primary: #2B6CB0;      /* Helder blauw */
+            --border: #E2E8F0;
+            --alert-red: #E53E3E;
+            --alert-orange: #DD6B20;
+            --alert-green: #38A169;
+            --text-dark: #2D3748;
+            --text-muted: #718096;
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            margin: 0;
+            display: flex;
+            height: 100vh;
+            background-color: var(--bg-light);
+            color: var(--text-dark);
+            overflow: hidden;
+        }
+
+        /* --- ZIJBALK: TEAM WACHTRIJ & TOEWIJZING --- */
+        .sidebar {
+            width: 320px;
+            background-color: var(--bg-dark);
+            color: white;
+            display: flex;
+            flex-direction: column;
+            flex-shrink: 0;
+        }
+
+        .sidebar-header {
+            padding: 20px;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .sidebar-header h2 { margin: 0; font-size: 1.4rem; color: white; }
+        .sidebar-header p { margin: 5px 0 0 0; font-size: 0.85rem; color: #A0AEC0; }
+
+        .patient-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .patient-card {
+            background-color: rgba(255,255,255,0.05);
+            border-radius: 10px;
+            padding: 12px;
+            cursor: pointer;
+            border-left: 5px solid transparent;
+            transition: 0.2s;
+        }
+
+        .patient-card:hover { background-color: rgba(255,255,255,0.1); }
+        .patient-card.active { background-color: white; color: var(--text-dark); }
+        
+        /* Urgentie kleuren */
+        .card-red { border-left-color: var(--alert-red); }
+        .card-orange { border-left-color: var(--alert-orange); }
+        .card-green { border-left-color: var(--alert-green); }
+
+        .patient-card.active.card-orange { border-left-color: var(--alert-orange); }
+
+        .p-name { font-weight: bold; font-size: 1rem; margin-bottom: 4px; }
+        .p-reason { font-size: 0.8rem; opacity: 0.8; margin-bottom: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        
+        .patient-card.active .p-reason { color: var(--text-muted); opacity: 1; }
+
+        /* De specifieke asynchrone toewijzing badge */
+        .assignment-badge {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 12px;
+            font-size: 0.7rem;
+            font-weight: bold;
+            background: rgba(0,0,0,0.2);
+            color: #E2E8F0;
+        }
+        .patient-card.active .assignment-badge { background: #EBF8FF; color: var(--primary); }
+
+        /* --- HOOFDSCHERM: DE COCKPIT --- */
+        .main-dashboard {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .top-bar {
+            background: white;
+            padding: 15px 30px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .top-bar-info h1 { margin: 0; font-size: 1.5rem; color: var(--bg-dark); }
+        .top-bar-info p { margin: 4px 0 0 0; font-size: 0.9rem; color: var(--text-muted); }
+        
+        .assigned-status {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: #EBF8FF;
+            padding: 8px 15px;
+            border-radius: 20px;
+            border: 1px solid #BEE3F8;
+            color: var(--primary);
+            font-weight: bold;
+            font-size: 0.9rem;
+        }
+
+        /* 3-Kolommen Lay-out (g-AMIE Architectuur) */
+        .cockpit-grid {
+            display: grid;
+            grid-template-columns: 1fr 1.2fr 1fr;
+            flex: 1;
+            overflow: hidden;
+            background: var(--bg-light);
+        }
+
+        .col {
+            padding: 20px 25px;
+            border-right: 1px solid var(--border);
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+        .col:last-child { border-right: none; background: white; }
+
+        h3 { margin: 0 0 10px 0; font-size: 1.1rem; color: var(--bg-dark); border-bottom: 2px solid var(--border); padding-bottom: 8px; }
+
+        /* Kolom 1: Transcript & Data */
+        .data-alert { background: #FFF5F5; border-left: 4px solid var(--alert-red); padding: 12px; border-radius: 6px; font-size: 0.85rem; }
+        .log-bubble { background: white; border: 1px solid var(--border); padding: 12px; border-radius: 12px; font-size: 0.85rem; line-height: 1.4; margin-bottom: 10px; }
+        .log-bubble.ai { background: #F7FAFC; border-color: #E2E8F0; }
+
+        /* Kolom 2: SOAP Notitie */
+        .soap-group { display: flex; flex-direction: column; gap: 5px; }
+        .soap-group label { font-weight: bold; font-size: 0.85rem; color: var(--primary); }
+        textarea { 
+            width: 100%; padding: 12px; border: 1px solid #CBD5E0; border-radius: 8px; 
+            font-family: inherit; font-size: 0.9rem; resize: vertical; box-sizing: border-box; line-height: 1.4;
+        }
+        textarea:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px rgba(43, 108, 176, 0.2); }
+
+        /* Kolom 3: Actie */
+        .action-box { background: #F0FFF4; border: 1px solid #9AE6B4; padding: 15px; border-radius: 12px; margin-bottom: 15px; }
+        
+        .btn { width: 100%; padding: 14px; border: none; border-radius: 8px; font-weight: bold; font-size: 0.95rem; cursor: pointer; transition: 0.2s; margin-bottom: 10px; display: flex; justify-content: center; align-items: center; gap: 8px; }
+        .btn-approve { background: var(--alert-green); color: white; }
+        .btn-approve:hover { background: #2F855A; }
+        .btn-call { background: var(--primary); color: white; }
+        .btn-call:hover { background: #2C5282; }
+        .btn-escalate { background: white; color: var(--alert-red); border: 2px solid var(--alert-red); }
+        .btn-escalate:hover { background: #FFF5F5; }
+
+    </style>
+</head>
+<body>
+
+    <!-- ZIJBALK: TEAM OVERZICHT & WACHTRIJ -->
+    <div class="sidebar">
+        <div class="sidebar-header">
+            <h2>VitaFlow Nurseline</h2>
+            <p>Ingelogd als: <strong>Vpk. Karin</strong></p>
+        </div>
+
+        <div class="patient-list">
+            <!-- Patiënt 1 (Actief) -->
+            <div class="patient-card active card-orange">
+                <div class="p-name">André Moons (81j)</div>
+                <div class="p-reason">Vraag over nierfunctie / bloedwaarden</div>
+                <div class="assignment-badge">👤 Jij kijkt mee (Karin)</div>
+            </div>
+
+            <!-- Patiënt 2 -->
+            <div class="patient-card card-red">
+                <div class="p-name">Jos Vandevelde (88j)</div>
+                <div class="p-reason">Wearable alert: HR piek + valdetectie</div>
+                <div class="assignment-badge">🔒 Toegewezen aan Jan</div>
+            </div>
+
+            <!-- Patiënt 3 -->
+            <div class="patient-card card-green">
+                <div class="p-name">Maria Peeters (76j)</div>
+                <div class="p-reason">Wekelijkse Medicatie Check-in</div>
+                <div class="assignment-badge">🔒 Toegewezen aan Emma</div>
+            </div>
+            
+            <!-- Patiënt 4 (Nog niet toegewezen) -->
+            <div class="patient-card card-orange" style="opacity: 0.7;">
+                <div class="p-name">Fatima El Amrani (69j)</div>
+                <div class="p-reason">Twijfel over inhalator gebruik</div>
+                <div class="assignment-badge" style="background: #E53E3E; color: white;">Nog niet toegewezen</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- HOOFDSCHERM: CLINICIAN COCKPIT (Voor geselecteerde patiënt) -->
+    <div class="main-dashboard">
+        
+        <div class="top-bar">
+            <div class="top-bar-info">
+                <h1>André Moons (81j) - Tier 3 (Family)</h1>
+                <p>Ontslagen op 29/10/2025 (Neurologie/Geriatrie) • Gedeeld met dochter (Lisa)</p>
+            </div>
+            <div class="assigned-status">
+                <span style="font-size: 1.2rem;">👩‍⚕️</span> Actief in behandeling door Vpk. Karin
+            </div>
+        </div>
+
+        <div class="cockpit-grid">
+            
+            <!-- KOLOM 1: Ruwe Data & AI Anamnese -->
+            <div class="col">
+                <h3>1. Context & AI-Transcript</h3>
+                
+                <div class="data-alert">
+                    <strong>Nieuw Document Geüpload door Dochter (Lisa):</strong><br>
+                    📄 <em>Uitslag_Bloedonderzoek.pdf</em><br>
+                    MedGemma AI Extractie: eGFR (MDRD) is 31 ml/min. (Matig tot ernstige nierinsufficiëntie).
+                </div>
+
+                <div style="font-weight: bold; font-size: 0.85rem; color: var(--text-muted); margin-top: 10px;">Chatgeschiedenis:</div>
+                
+                <div class="log-bubble">
+                    <strong>Dochter (via Familiecockpit):</strong><br>
+                    Mijn dochter heeft dit formulier gisteren meegekregen, maar we snappen de termen over mijn nierfunctie niet zo goed.
+                </div>
+                
+                <div class="log-bubble ai">
+                    <strong>VitaFlow Wayfinding AI:</strong><br>
+                    Wat goed dat je dit deelt. Ik zie in het document dat de eGFR waarde rond de 31 ligt. Ik stuur dit direct veilig door naar de Nurseline (Karin) zodat zij de dosering van je medicatie kan bekijken. (Geen diagnose verstrekt wegens Guardrails).
+                </div>
+            </div>
+
+            <!-- KOLOM 2: Bewerkbaar SOAP Dossier -->
+            <div class="col">
+                <h3>2. Klinisch Dossier (SOAP)</h3>
+                <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: -5px;">Gegenereerd door g-AMIE. Pas aan voor medische validatie.</p>
+                
+                <div class="soap-group">
+                    <label>S - Subjectief</label>
+                    <textarea rows="2">Patiënt en dochter (Lisa) uiten bezorgdheid en onduidelijkheid over recent labo-resultaat (nierfunctie) na ziekenhuisontslag.</textarea>
+                </div>
+                <div class="soap-group">
+                    <label>O - Objectief</label>
+                    <textarea rows="2">Labo (via foto-upload): eGFR 31 ml/min. Medicatieschema toont actueel gebruik van antibiotica (Bactrim Forte 800/160mg 2x/dag).</textarea>
+                </div>
+                <div class="soap-group">
+                    <label>A - Analyse</label>
+                    <textarea rows="3">Gevaar voor overdosering Bactrim bij bekende chronische nierinsufficiëntie stadium 3b (eGFR 31). Dosis Bactrim is momenteel te hoog voor deze klaartingswaarde. Risico op hyperkaliëmie en verdere nierschade.</textarea>
+                </div>
+                <div class="soap-group">
+                    <label>P - Plan</label>
+                    <textarea rows="3">1. Direct contact opnemen met huisarts (dr. Peeters) voor dosisaanpassing Bactrim (suggestie: halveren).&#10;2. Dochter en patiënt geruststellen.&#10;3. Extra vochtinname (500ml) bewaken via app-taak.</textarea>
+                </div>
+            </div>
+
+            <!-- KOLOM 3: Communicatie & Acties -->
+            <div class="col">
+                <h3>3. Asynchrone Actie & Zorgnetwerk</h3>
+                
+                <div class="action-box">
+                    <div class="soap-group">
+                        <label style="color: var(--alert-green);">Conceptbericht voor Familie App:</label>
+                        <textarea id="nurse-msg" rows="6" style="border-color: var(--alert-green); margin-top: 5px;">Dag André en Lisa, ik heb de bloedwaarden bekeken. Een eGFR van 31 betekent dat de nieren iets trager werken. Omdat André nu de antibioticakuur (Bactrim) neemt, wil ik even zeker zijn dat de dosis niet te hoog is voor zijn nieren. Ik ga nu direct de huisarts bellen om dit te dubbelchecken. Jullie hoeven je geen zorgen te maken, ik laat jullie zo snel mogelijk iets weten!</textarea>
+                    </div>
+                </div>
+
+                <button class="btn btn-approve" onclick="alert('Het bericht is verzonden naar de Familiecockpit en André\'s app. De status van het dossier is succesvol geüpdatet onder uw naam (Vpk. Karin).')">
+                    <span>✓</span> 1. Goedkeuren & Stuur naar App
+                </button>
+                
+                <button class="btn btn-call" onclick="alert('U start een beveiligd videoconsult met André en zijn dochter Lisa.')">
+                    <span>📹</span> 2. Start Videobellen (Patiënt)
+                </button>
+
+                <button class="btn btn-escalate" onclick="alert('U belt nu direct naar de praktijk van Huisarts dr. Peeters.')">
+                    <span>📞</span> 3. Bel Huisarts (Dr. Peeters)
+                </button>
+
+            </div>
+
+        </div>
+    </div>
+
+</body>
+</html>
